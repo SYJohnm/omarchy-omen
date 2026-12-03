@@ -17,6 +17,12 @@ Panel {
   property var zones: [null, null, null, null]
   property int brightness: -1
   property string governor: ""
+  property bool rgbWritable: false
+
+  // install.sh ships beside this file, both from a git clone and from
+  // `omarchy plugin install`, which clones the repo into the plugin folder.
+  readonly property string pluginDir:
+    String(Qt.resolvedUrl(".")).replace(/^file:\/\//, "").replace(/\/$/, "")
   property int cursor: 0
   property bool cursorActive: false
 
@@ -43,6 +49,19 @@ Panel {
     if (!zoneProc.running) zoneProc.running = true
     if (!brightProc.running) brightProc.running = true
     if (!govProc.running) govProc.running = true
+    if (!writableProc.running) writableProc.running = true
+  }
+
+  // No polkit agent runs on a stock Omarchy, so pkexec would fail with no
+  // window at all. Use it only when an agent is actually there, otherwise run
+  // the setup in a terminal where sudo can prompt for real.
+  function runSetup() {
+    if (actionProc.running) return
+    actionProc.command = ["sh", "-c",
+      "if pgrep -f 'polkit.*(agent|Agent)' >/dev/null 2>&1; then exec pkexec \"$1\"; " +
+      "else exec \"${TERMINAL:-foot}\" -e sudo \"$1\"; fi",
+      "sh", root.pluginDir + "/install.sh"]
+    actionProc.running = true
   }
 
   function setFanOverride(mode) {
@@ -55,6 +74,7 @@ Panel {
   // Writable thanks to the udev rule shipped with this plugin; no root code runs.
   function cycleZone(index) {
     if (actionProc.running) return
+    if (!root.rgbWritable) { runSetup(); return }
     var next = Model.nextColor(root.zones[index])
     actionProc.command = ["sh", "-c", "echo \"$1\" > \"$2/zone0$3\"", "sh",
                           next, root.zonePath, String(index)]
@@ -129,6 +149,15 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.governor = Model.parseGovernor(text) || ""
+    }
+  }
+
+  Process {
+    id: writableProc
+    command: ["sh", "-c", "test -w " + root.zonePath + "/zone00 && echo yes || echo no"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.rgbWritable = (String(text).trim() === "yes")
     }
   }
 
@@ -253,35 +282,85 @@ Panel {
           fontFamily: root.bar.fontFamily
         }
 
-        Row {
-          id: zoneRow
+        // Schematic keyboard, no legends: the four colour bands are shown where
+        // they actually sit on the hardware, so you can see which one you edit.
+        Column {
+          id: keyboard
           visible: root.rgbAvailable
           width: parent.width
-          spacing: Style.space(6)
-          readonly property real cellWidth:
-            (width - spacing * (Model.ZONE_COUNT - 1)) / Model.ZONE_COUNT
+          spacing: Style.space(3)
 
           Repeater {
-            model: Model.ZONE_COUNT
-            Rectangle {
-              required property int index
-              width: zoneRow.cellWidth
-              height: Style.space(34)
-              radius: Style.space(4)
-              color: Model.swatchColor(root.zones[index])
-              border.width: (root.cursorActive && root.cursor === root.zoneBase + index) ? 2 : 1
-              border.color: root.bar.foreground
-              opacity: swatchArea.containsMouse ? 0.85 : 1.0
+            model: Model.KEY_ROWS
 
-              MouseArea {
-                id: swatchArea
-                anchors.fill: parent
-                hoverEnabled: true
-                onEntered: { root.cursorActive = true; root.cursor = root.zoneBase + index }
-                onClicked: root.cycleZone(index)
+            Row {
+              id: keyRow
+              required property var modelData
+              width: keyboard.width
+              spacing: Style.space(3)
+              // Each row is scaled to the full width on its own, so the rows
+              // need not sum to the same number of key units.
+              readonly property real unitWidth:
+                (width - spacing * (modelData.length - 1)) / Model.rowUnits(modelData)
+
+              Repeater {
+                model: keyRow.modelData
+
+                Rectangle {
+                  required property var modelData
+                  required property int index
+                  readonly property int zone: Model.zoneForKey(keyRow.modelData, index)
+                  readonly property bool picked:
+                    root.cursorActive && root.cursor === root.zoneBase + zone
+
+                  width: keyRow.unitWidth * modelData
+                  height: Style.space(14)
+                  radius: Style.space(2)
+                  color: Model.swatchColor(root.zones[zone])
+                  border.width: picked ? 2 : 1
+                  border.color: root.bar.foreground
+                  opacity: keyArea.containsMouse ? 0.75 : (picked ? 1.0 : 0.92)
+
+                  MouseArea {
+                    id: keyArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: {
+                      root.cursorActive = true
+                      root.cursor = root.zoneBase + parent.zone
+                    }
+                    onClicked: root.cycleZone(parent.zone)
+                  }
+                }
               }
             }
           }
+        }
+
+        Text {
+          visible: root.rgbAvailable && !root.rgbWritable
+          width: parent.width
+          wrapMode: Text.WordWrap
+          textFormat: Text.PlainText
+          text: "Colours need a one-time setup (kernel driver + udev rule). " +
+                "Brightness already works."
+          color: root.bar.foreground
+          opacity: 0.6
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
+
+        Button {
+          visible: root.rgbAvailable && !root.rgbWritable
+          width: parent.width
+          text: "Enable colour control\u2026"
+          fontSize: Style.font.bodySmall
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          horizontalPadding: Style.spacing.controlPaddingX
+          verticalPadding: Style.spacing.controlPaddingY
+          bordered: true
+          onClicked: root.runSetup()
         }
 
         InfoPair {

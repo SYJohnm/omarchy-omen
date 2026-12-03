@@ -114,6 +114,38 @@ function swatchColor(hex) {
   return cur ? "#" + cur : "#444444"
 }
 
+// A schematic laptop keyboard: one array of key widths per row, in standard
+// key units. Rows do not sum to the same width and do not need to -- each row
+// is scaled to the full panel width when drawn, which keeps the picture honest
+// enough to point at a zone without hard-coding pixel sizes.
+var KEY_ROWS = [
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,2, 1,1,1,1],
+  [1.5,1,1,1,1,1,1,1,1,1,1,1,1,1, 1,1,1,1],
+  [1.75,1,1,1,1,1,1,1,1,1,1,1,2.25, 1,1,1],
+  [2.25,1,1,1,1,1,1,1,1,1,1,1.75, 1, 1,1,1],
+  [1,1,1,1,6,1,1,1,1,1, 2,1]
+]
+
+// The four zones are vertical bands, so a key belongs to the band its centre
+// falls in. Returns 0..3.
+function zoneForKey(row, index) {
+  var total = 0, i
+  for (i = 0; i < row.length; i++) total += row[i]
+  if (total <= 0) return 0
+  var before = 0
+  for (i = 0; i < index; i++) before += row[i]
+  var centre = (before + row[index] / 2) / total
+  var zone = Math.floor(centre * ZONE_COUNT)
+  return Math.max(0, Math.min(ZONE_COUNT - 1, zone))
+}
+
+function rowUnits(row) {
+  var total = 0
+  for (var i = 0; i < row.length; i++) total += row[i]
+  return total
+}
+
 // ---------------------------------------------------------------- CPU governor
 
 var GOVERNORS = ["performance", "powersave"]
@@ -152,6 +184,7 @@ if (typeof module !== "undefined") {
     ZONE_COUNT: ZONE_COUNT, PALETTE: PALETTE, BRIGHTNESS_STEPS: BRIGHTNESS_STEPS,
     normalizeHex: normalizeHex, nextColor: nextColor, colorName: colorName,
     parseZones: parseZones, parseBrightness: parseBrightness, swatchColor: swatchColor,
+    KEY_ROWS: KEY_ROWS, zoneForKey: zoneForKey, rowUnits: rowUnits,
     GOVERNORS: GOVERNORS, parseGovernor: parseGovernor, governorLabel: governorLabel,
     barIcon: barIcon, barTooltip: barTooltip
   }
@@ -193,6 +226,16 @@ if (typeof module !== "undefined") {
     assert.strictEqual(parseGovernor("performance"), "performance")
     assert.strictEqual(parseGovernor("schedutil"), null)
     assert.strictEqual(clampIndex(-1, 4), 3)
+    // The keyboard picture must cover all four zones on a full-width row, in
+    // order, left to right -- otherwise clicking a key edits the wrong zone.
+    KEY_ROWS.forEach(function(row, r) {
+      assert.ok(rowUnits(row) > 0, "row " + r + " has width")
+      var seen = row.map(function(_, i) { return zoneForKey(row, i) })
+      for (var i = 1; i < seen.length; i++)
+        assert.ok(seen[i] >= seen[i - 1], "row " + r + " zones must not go backwards")
+      assert.strictEqual(seen[0], 0, "row " + r + " starts in zone 0")
+      assert.strictEqual(seen[seen.length - 1], ZONE_COUNT - 1, "row " + r + " ends in zone 3")
+    })
     console.log("Model.js selfcheck ok")
   }
 }
