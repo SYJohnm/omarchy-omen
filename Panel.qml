@@ -338,11 +338,11 @@ Panel {
                 Rectangle {
                   required property var modelData
                   required property int index
-                  readonly property int zone: Model.zoneForKey(keyRow.modelData, index)
+                  readonly property int zone: Model.keyZone(modelData)
                   readonly property bool picked:
                     root.cursorActive && root.cursor === root.zoneBase + zone
 
-                  width: keyRow.unitWidth * modelData
+                  width: keyRow.unitWidth * Model.keyWidth(modelData)
                   height: Style.space(14)
                   radius: Style.space(2)
                   color: Model.swatchColor(root.zones[zone])

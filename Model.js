@@ -114,37 +114,53 @@ function swatchColor(hex) {
   return cur ? "#" + cur : "#444444"
 }
 
-// A schematic laptop keyboard: one array of key widths per row, in standard
-// key units. Rows do not sum to the same width and do not need to -- each row
-// is scaled to the full panel width when drawn, which keeps the picture honest
-// enough to point at a zone without hard-coding pixel sizes.
+// Physical keyboard map of an OMEN 15-ga0 (AZERTY, with numpad), read off a
+// photo of the keyboard with one colour per zone. One entry per key:
+// [legend, width in key units, zone].
+//
+// The legend is never drawn -- the picture has no lettering -- it is only here
+// so this table can be read and corrected by hand. To move a key to another
+// band, change its zone number; nothing else depends on it.
+//
+// Zones, as measured on the hardware:
+//   0  gaming block   A Z E R / Q S D F  (QWER/ASDF on a QWERTY unit)
+//   1  left           esc..F5, the left half, and everything under it
+//   2  centre         F6..F12 and the keys below them
+//   3  right edge     backspace, enter, right shift, insert..power, numpad
 var KEY_ROWS = [
-  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
-  [1,1,1,1,1,1,1,1,1,1,1,1,1,2, 1,1,1,1],
-  [1.5,1,1,1,1,1,1,1,1,1,1,1,1,1, 1,1,1,1],
-  [1.75,1,1,1,1,1,1,1,1,1,1,1,2.25, 1,1,1],
-  [2.25,1,1,1,1,1,1,1,1,1,1,1.75, 1, 1,1,1],
-  [1,1,1,1,6,1,1,1,1,1, 2,1]
-]
+  [["esc",1,1],["F1",1,1],["F2",1,1],["F3",1,1],["F4",1,1],["F5",1,1],
+   ["F6",1,2],["F7",1,2],["F8",1,2],["F9",1,2],["F10",1,2],["F11",1,2],["F12",1,2],
+   ["insert",1,3],["delete",1,3],["prtsc",1,3],["play",1,3],["calc",1,3],["power",1,3]],
 
-// The four zones are vertical bands, so a key belongs to the band its centre
-// falls in. Returns 0..3.
-function zoneForKey(row, index) {
-  var total = 0, i
-  for (i = 0; i < row.length; i++) total += row[i]
-  if (total <= 0) return 0
-  var before = 0
-  for (i = 0; i < index; i++) before += row[i]
-  var centre = (before + row[index] / 2) / total
-  var zone = Math.floor(centre * ZONE_COUNT)
-  return Math.max(0, Math.min(ZONE_COUNT - 1, zone))
-}
+  [["²",1,1],["1",1,1],["2",1,1],["3",1,1],["4",1,1],["5",1,1],
+   ["6",1,2],["7",1,2],["8",1,2],["9",1,2],["0",1,2],[")",1,2],["=",1,2],
+   ["backspace",2,3],["numlock",1,3],["num/",1,3],["num*",1,3]],
+
+  [["tab",1.5,1],["A",1,0],["Z",1,0],["E",1,0],["R",1,0],["T",1,1],
+   ["Y",1,2],["U",1,2],["I",1,2],["O",1,2],["P",1,2],["^",1,2],
+   ["$",1,3],["num7",1,3],["num8",1,3],["num9",1,3],["num+",1,3]],
+
+  [["capslock",1.75,1],["Q",1,0],["S",1,0],["D",1,0],["F",1,0],["G",1,1],
+   ["H",1,2],["J",1,2],["K",1,2],["L",1,2],["M",1,2],["ù",1,2],
+   ["enter",1.75,3],["num4",1,3],["num5",1,3],["num6",1,3]],
+
+  [["lshift",1.5,1],["W",1,1],["X",1,1],["C",1,1],["V",1,1],["B",1,1],
+   ["N",1,2],[",",1,2],[";",1,2],[":",1,2],["!",1,2],
+   ["rshift",1.5,3],["up",1,3],["num1",1,3],["num2",1,3],["num3",1,3]],
+
+  [["ctrl",1.25,1],["fn",1,1],["win",1,1],["alt",1.25,1],["omen",1,1],["space",5,1],
+   ["ralt",1,2],["menu",1,2],["rctrl",1,2],
+   ["left",1,3],["down",1,3],["right",1,3],["num0",1.5,3],["num.",1,3]]
+]
 
 function rowUnits(row) {
   var total = 0
-  for (var i = 0; i < row.length; i++) total += row[i]
+  for (var i = 0; i < row.length; i++) total += row[i][1]
   return total
 }
+
+function keyWidth(key) { return key[1] }
+function keyZone(key) { return key[2] }
 
 // ---------------------------------------------------------------- CPU governor
 
@@ -184,7 +200,7 @@ if (typeof module !== "undefined") {
     ZONE_COUNT: ZONE_COUNT, PALETTE: PALETTE, BRIGHTNESS_STEPS: BRIGHTNESS_STEPS,
     normalizeHex: normalizeHex, nextColor: nextColor, colorName: colorName,
     parseZones: parseZones, parseBrightness: parseBrightness, swatchColor: swatchColor,
-    KEY_ROWS: KEY_ROWS, zoneForKey: zoneForKey, rowUnits: rowUnits,
+    KEY_ROWS: KEY_ROWS, rowUnits: rowUnits, keyWidth: keyWidth, keyZone: keyZone,
     GOVERNORS: GOVERNORS, parseGovernor: parseGovernor, governorLabel: governorLabel,
     barIcon: barIcon, barTooltip: barTooltip
   }
@@ -226,16 +242,22 @@ if (typeof module !== "undefined") {
     assert.strictEqual(parseGovernor("performance"), "performance")
     assert.strictEqual(parseGovernor("schedutil"), null)
     assert.strictEqual(clampIndex(-1, 4), 3)
-    // The keyboard picture must cover all four zones on a full-width row, in
-    // order, left to right -- otherwise clicking a key edits the wrong zone.
+    // Every key must declare a width and a real zone, and all four zones must
+    // actually appear -- a typo in the table would silently orphan a zone.
+    var seenZones = {}
     KEY_ROWS.forEach(function(row, r) {
       assert.ok(rowUnits(row) > 0, "row " + r + " has width")
-      var seen = row.map(function(_, i) { return zoneForKey(row, i) })
-      for (var i = 1; i < seen.length; i++)
-        assert.ok(seen[i] >= seen[i - 1], "row " + r + " zones must not go backwards")
-      assert.strictEqual(seen[0], 0, "row " + r + " starts in zone 0")
-      assert.strictEqual(seen[seen.length - 1], ZONE_COUNT - 1, "row " + r + " ends in zone 3")
+      row.forEach(function(key, i) {
+        assert.strictEqual(typeof key[0], "string", "row " + r + " key " + i + " has a name")
+        assert.ok(keyWidth(key) > 0, "row " + r + " key " + i + " has positive width")
+        var z = keyZone(key)
+        assert.ok(Number.isInteger(z) && z >= 0 && z < ZONE_COUNT,
+                  "row " + r + " key " + i + " (" + key[0] + ") has zone 0..3")
+        seenZones[z] = true
+      })
     })
+    for (var z = 0; z < ZONE_COUNT; z++)
+      assert.ok(seenZones[z], "zone " + z + " appears somewhere on the keyboard")
     console.log("Model.js selfcheck ok")
   }
 }
