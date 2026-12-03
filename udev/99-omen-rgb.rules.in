@@ -1,0 +1,13 @@
+# Let the local session set the keyboard zone colours without root.
+#
+# This grants exactly one capability: changing the colour of the four keyboard
+# zones. No root code runs on the caller's behalf, so unlike a sudo helper
+# there is no privileged script to invoke with hostile arguments. Brightness
+# needs no rule: the LED class device is handled by logind/brightnessctl.
+#
+# shortcut: a RUN+= chgrp rather than GROUP=/MODE=, because those apply to the
+# device node and not to driver-created sysfs attributes. install.sh also
+# applies the permissions once at install time, since the hp-wmi uevent can
+# fire before the driver has created rgb_zones.
+ACTION=="add|change", SUBSYSTEM=="platform", KERNEL=="hp-wmi", \
+  RUN+="/bin/sh -c 'chgrp @GROUP@ /sys/devices/platform/hp-wmi/rgb_zones/zone0? && chmod g+w /sys/devices/platform/hp-wmi/rgb_zones/zone0?'"

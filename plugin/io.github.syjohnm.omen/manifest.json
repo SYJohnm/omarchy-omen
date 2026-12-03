@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.syjohnm.omen",
+  "name": "OMEN",
+  "version": "1.0.0",
+  "author": "SYJohnm",
+  "description": "OMEN laptop control: fan mode and temperatures, four-zone keyboard RGB, CPU governor",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "OMEN",
+    "description": "Fan, keyboard RGB and CPU governor in one panel",
+    "category": "System",
+    "allowMultiple": false
+  }
+}
