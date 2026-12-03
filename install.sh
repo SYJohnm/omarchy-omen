@@ -52,9 +52,14 @@ if [[ -d /sys/devices/platform/hp-wmi/rgb_zones ]]; then
   sudo chmod g+w /sys/devices/platform/hp-wmi/rgb_zones/zone0?
 fi
 
-echo "==> installing plugin"
-install -d -m0755 "$plugins/io.github.syjohnm.omen"
-install -m0644 "$here"/plugin/io.github.syjohnm.omen/* "$plugins/io.github.syjohnm.omen/"
+# Installed by `omarchy plugin install`, which clones this repo straight into
+# the plugins folder, so copying is only needed when running from a git clone.
+target="$plugins/io.github.syjohnm.omen"
+if [[ "$here" != "$target" ]]; then
+  echo "==> installing plugin"
+  install -d -m0755 "$target"
+  install -m0644 "$here"/manifest.json "$here"/Model.js "$here"/Panel.qml "$target/"
+fi
 
 echo
 echo "Done. Checks:"

@@ -39,16 +39,21 @@ implemented here. As far as I can tell it has not been published before.
 ## Install
 
 ```sh
-git clone https://github.com/SYJohnm/omarchy-omen
-cd omarchy-omen
-./install.sh
+omarchy plugin install https://github.com/SYJohnm/omarchy-omen.git --enable
 ```
 
-Then add the **OMEN** widget to your bar in Omarchy's settings.
+That installs the widget. The lighting also needs the kernel driver, so run the
+bundled installer once:
 
-`install.sh` grafts the patch onto your existing `hp-wmi-patched` 1.5.2 DKMS
-source, installs it as 1.5.3, drops a udev rule, and copies the plugin into
-`~/.config/omarchy/plugins/`.
+```sh
+~/.config/omarchy/plugins/io.github.syjohnm.omen/install.sh
+```
+
+It grafts the patch onto your existing `hp-wmi-patched` 1.5.2 DKMS source,
+installs it as 1.5.3, and drops the udev rule. It is idempotent.
+
+Without the driver the widget still shows the fan and CPU sections; the
+keyboard section hides itself.
 
 ### Requirements
 
