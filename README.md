@@ -34,9 +34,12 @@ implemented here. As far as I can tell it has not been published before.
 - **`/sys/devices/platform/hp-wmi/rgb_zones/zone00..zone03`** — `RRGGBB` hex
   per zone.
 - **An Omarchy bar widget** with fan mode and temperatures, a schematic
-  keyboard you click to recolour a zone, brightness steps, and the CPU
-  governor. The keyboard is drawn without legends: each key is tinted with its
-  zone's colour, so you can see which band you are editing.
+  keyboard, a colour picker, brightness steps, and the CPU governor. The
+  keyboard is drawn without legends: each key is tinted with its zone's
+  colour, so you can see which band you are editing. Click any key to pick its
+  band — pointing at one key lights the whole band, because a zone is one
+  light — then click a palette swatch or anywhere on the hue strip. Every
+  colour is one click; nothing cycles.
 
   If colour control is not set up yet, the keyboard section says so and offers
   a button that runs the installer for you — through `pkexec` when a polkit

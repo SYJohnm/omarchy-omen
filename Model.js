@@ -79,11 +79,20 @@ function normalizeHex(value) {
   return /^[0-9A-F]{6}$/.test(s) ? s : null
 }
 
-function nextColor(hex) {
-  var cur = normalizeHex(hex)
-  for (var i = 0; i < PALETTE.length; i++)
-    if (PALETTE[i].hex === cur) return PALETTE[clampIndex(i + 1, PALETTE.length)].hex
-  return PALETTE[0].hex
+// Full-saturation hue from a 0..1 position along a spectrum strip, so any hue
+// is one click away instead of several steps through the palette.
+function hueHex(fraction) {
+  var f = Math.max(0, Math.min(1, Number(fraction) || 0))
+  var h = (f >= 1 ? 0 : f) * 6
+  var sector = Math.floor(h)
+  var rise = Math.round((h - sector) * 255)
+  var fall = 255 - rise
+  var rgb = [[255, rise, 0], [fall, 255, 0], [0, 255, rise],
+             [0, fall, 255], [rise, 0, 255], [255, 0, fall]][sector]
+  return rgb.map(function(v) {
+    var t = v.toString(16).toUpperCase()
+    return t.length < 2 ? "0" + t : t
+  }).join("")
 }
 
 function colorName(hex) {
@@ -205,7 +214,7 @@ if (typeof module !== "undefined") {
     fanStateLabel: fanStateLabel, fanRpmLabel: fanRpmLabel, formatTemp: formatTemp,
     fanCpuTemp: fanCpuTemp, fanGpuTemp: fanGpuTemp,
     ZONE_COUNT: ZONE_COUNT, PALETTE: PALETTE, BRIGHTNESS_STEPS: BRIGHTNESS_STEPS,
-    normalizeHex: normalizeHex, nextColor: nextColor, colorName: colorName,
+    normalizeHex: normalizeHex, hueHex: hueHex, colorName: colorName,
     parseZones: parseZones, parseBrightness: parseBrightness, swatchColor: swatchColor,
     KEY_ROWS: KEY_ROWS, rowUnits: rowUnits, keyWidth: keyWidth, keyZone: keyZone, keyJoined: keyJoined,
     GOVERNORS: GOVERNORS, parseGovernor: parseGovernor, governorLabel: governorLabel,
@@ -221,10 +230,18 @@ if (typeof module !== "undefined") {
     assert.strictEqual(normalizeHex("GGGGGG"), null)
     assert.strictEqual(normalizeHex(""), null)
     assert.strictEqual(normalizeHex(null), null)
-    // Cycling wraps and lands on the palette, including from an unknown colour.
-    assert.strictEqual(nextColor("FFFFFF"), "FF69B4")
-    assert.strictEqual(nextColor("000000"), "FFFFFF")
-    assert.strictEqual(nextColor("123456"), "FFFFFF")
+    // The hue strip must hit the primaries exactly at the thirds, stay inside
+    // the strip at both ends, and never emit a malformed colour.
+    assert.strictEqual(hueHex(0), "FF0000")
+    assert.strictEqual(hueHex(1 / 3), "00FF00")
+    assert.strictEqual(hueHex(2 / 3), "0000FF")
+    assert.strictEqual(hueHex(1), "FF0000")
+    assert.strictEqual(hueHex(1 / 6), "FFFF00")
+    assert.strictEqual(hueHex(-5), "FF0000")
+    assert.strictEqual(hueHex(99), "FF0000")
+    assert.strictEqual(hueHex("nonsense"), "FF0000")
+    for (var t = 0; t <= 100; t++)
+      assert.ok(normalizeHex(hueHex(t / 100)), "hue " + t + "% is a valid colour")
     assert.strictEqual(colorName("FF69B4"), "Rose")
     assert.strictEqual(colorName("123456"), "#123456")
     assert.strictEqual(colorName("zzz"), "—")

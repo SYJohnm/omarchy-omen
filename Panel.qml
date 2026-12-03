@@ -22,6 +22,9 @@ Panel {
   // Hover is a zone-level idea, not a key-level one: a zone is one light, and
   // pointing at any of its keys must light the whole band.
   property int hoverZone: -1
+  // Clicking a key picks the band to edit; the colour then comes from the
+  // palette or the hue strip, so no colour costs more than one click.
+  property int selectedZone: 0
   property bool setupRunning: false
   property string setupStatus: ""
 
@@ -44,7 +47,8 @@ Panel {
   // One flat cursor list across the three sections, so arrow keys walk the
   // whole panel instead of being trapped in one row.
   readonly property int zoneBase: Model.FAN_OVERRIDES.length
-  readonly property int brightBase: zoneBase + Model.ZONE_COUNT
+  readonly property int paletteBase: zoneBase + Model.ZONE_COUNT
+  readonly property int brightBase: paletteBase + Model.PALETTE.length
   readonly property int govBase: brightBase + Model.BRIGHTNESS_STEPS.length
   readonly property int actionCount: govBase + Model.GOVERNORS.length
 
@@ -84,12 +88,14 @@ Panel {
     setupProc.running = true
   }
 
-  function cycleZone(index) {
+  function selectZone(index) { root.selectedZone = index }
+
+  // Writable thanks to the udev rule shipped with this plugin; no root code runs.
+  function setZoneColor(index, hex) {
     if (actionProc.running) return
     if (!root.rgbWritable) { runSetup(); return }
-    var next = Model.nextColor(root.zones[index])
     actionProc.command = ["sh", "-c", "echo \"$1\" > \"$2/zone0$3\"", "sh",
-                          next, root.zonePath, String(index)]
+                          hex, root.zonePath, String(index)]
     actionProc.running = true
   }
 
@@ -111,12 +117,14 @@ Panel {
   function selectByDelta(delta) { cursor = Model.clampIndex(cursor + delta, actionCount) }
 
   function activateSelected() {
-    if (cursor < govBase && cursor >= brightBase)
-      setBrightness(Model.BRIGHTNESS_STEPS[cursor - brightBase])
-    else if (cursor >= govBase)
+    if (cursor >= govBase)
       setGovernor(Model.GOVERNORS[cursor - govBase])
+    else if (cursor >= brightBase)
+      setBrightness(Model.BRIGHTNESS_STEPS[cursor - brightBase])
+    else if (cursor >= paletteBase)
+      setZoneColor(root.selectedZone, Model.PALETTE[cursor - paletteBase].hex)
     else if (cursor >= zoneBase)
-      cycleZone(cursor - zoneBase)
+      selectZone(cursor - zoneBase)
     else
       setFanOverride(Model.FAN_OVERRIDES[cursor])
   }
@@ -353,6 +361,7 @@ Panel {
                   readonly property bool picked:
                     root.cursorActive && root.cursor === root.zoneBase + zone
                   readonly property bool lit: root.hoverZone === zone || picked
+                  readonly property bool chosen: root.selectedZone === zone
 
                   width: keyRow.unitWidth * Model.keyWidth(modelData)
                   height: Style.space(14)
@@ -365,9 +374,9 @@ Panel {
                     color: Model.swatchColor(root.zones[cell.zone])
                     // Outline only the active band, so an idle keyboard reads
                     // as four colour fields rather than a grid of buttons.
-                    border.width: cell.lit ? 1 : 0
+                    border.width: cell.chosen ? 2 : (cell.lit ? 1 : 0)
                     border.color: root.bar.foreground
-                    opacity: cell.lit ? 1.0 : 0.8
+                    opacity: cell.lit ? 1.0 : (cell.chosen ? 0.95 : 0.78)
                     Behavior on opacity { NumberAnimation { duration: 90 } }
 
                     MouseArea {
@@ -381,7 +390,7 @@ Panel {
                       // Moving to another key of the same band re-enters before
                       // this clears, so the band does not flicker.
                       onExited: if (root.hoverZone === cell.zone) root.hoverZone = -1
-                      onClicked: root.cycleZone(cell.zone)
+                      onClicked: root.selectZone(cell.zone)
                     }
                   }
                 }
@@ -425,9 +434,77 @@ Panel {
 
         InfoPair {
           visible: root.rgbAvailable
-          label: "Zones"
-          value: Model.colorName(root.zones[0]) + " · " + Model.colorName(root.zones[1])
-                 + " · " + Model.colorName(root.zones[2]) + " · " + Model.colorName(root.zones[3])
+          label: "Editing zone " + (root.selectedZone + 1)
+          value: Model.colorName(root.zones[root.selectedZone])
+        }
+
+        Row {
+          id: paletteRow
+          visible: root.rgbAvailable
+          width: parent.width
+          spacing: Style.space(4)
+          readonly property real cellWidth:
+            (width - spacing * (Model.PALETTE.length - 1)) / Model.PALETTE.length
+
+          Repeater {
+            model: Model.PALETTE
+
+            Rectangle {
+              id: swatch
+              required property var modelData
+              required property int index
+              readonly property bool onCursor:
+                root.cursorActive && root.cursor === root.paletteBase + index
+
+              width: paletteRow.cellWidth
+              height: Style.space(18)
+              radius: Style.space(3)
+              color: "#" + modelData.hex
+              border.width: onCursor ? 2 : 1
+              border.color: root.bar.foreground
+              opacity: swatchArea.containsMouse || onCursor ? 1.0 : 0.85
+
+              MouseArea {
+                id: swatchArea
+                anchors.fill: parent
+                hoverEnabled: true
+                onEntered: {
+                  root.cursorActive = true
+                  root.cursor = root.paletteBase + swatch.index
+                }
+                onClicked: root.setZoneColor(root.selectedZone, swatch.modelData.hex)
+              }
+            }
+          }
+        }
+
+        // Anything the palette does not cover: click the spectrum for that hue.
+        Rectangle {
+          id: hueStrip
+          visible: root.rgbAvailable
+          width: parent.width
+          height: Style.space(14)
+          radius: Style.space(3)
+          border.width: 1
+          border.color: root.bar.foreground
+          opacity: 0.9
+          gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0000; color: "#FF0000" }
+            GradientStop { position: 0.1667; color: "#FFFF00" }
+            GradientStop { position: 0.3333; color: "#00FF00" }
+            GradientStop { position: 0.5000; color: "#00FFFF" }
+            GradientStop { position: 0.6667; color: "#0000FF" }
+            GradientStop { position: 0.8333; color: "#FF00FF" }
+            GradientStop { position: 1.0000; color: "#FF0000" }
+          }
+
+          MouseArea {
+            anchors.fill: parent
+            onClicked: function (mouse) {
+              root.setZoneColor(root.selectedZone, Model.hueHex(mouse.x / hueStrip.width))
+            }
+          }
         }
 
         Row {
