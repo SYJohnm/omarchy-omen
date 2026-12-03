@@ -18,6 +18,9 @@ Panel {
   property int brightness: -1
   property string governor: ""
   property bool rgbWritable: false
+  property bool polkitAgent: false
+  property bool setupRunning: false
+  property string setupStatus: ""
 
   // install.sh ships beside this file, both from a git clone and from
   // `omarchy plugin install`, which clones the repo into the plugin folder.
@@ -50,28 +53,27 @@ Panel {
     if (!brightProc.running) brightProc.running = true
     if (!govProc.running) govProc.running = true
     if (!writableProc.running) writableProc.running = true
+    if (!agentProc.running) agentProc.running = true
   }
 
-  // No polkit agent runs on a stock Omarchy, so pkexec would fail with no
-  // window at all. Use it only when an agent is actually there, otherwise run
-  // the setup in a terminal where sudo can prompt for real.
+  // pkexec needs a polkit agent; a stock Omarchy runs none, and then it fails
+  // with no window at all. With an agent we run it ourselves and can report
+  // progress; without one we hand over to a terminal, where sudo can prompt
+  // but the output is no longer ours to show.
   function runSetup() {
-    if (actionProc.running) return
-    actionProc.command = ["sh", "-c",
-      "if pgrep -f 'polkit.*(agent|Agent)' >/dev/null 2>&1; then exec pkexec \"$1\"; " +
-      "else exec \"${TERMINAL:-foot}\" -e sudo \"$1\"; fi",
-      "sh", root.pluginDir + "/install.sh"]
-    actionProc.running = true
+    if (root.setupRunning) return
+    var script = root.pluginDir + "/install.sh"
+    root.setupRunning = true
+    if (root.polkitAgent) {
+      root.setupStatus = "Authorising\u2026"
+      setupProc.command = ["pkexec", script]
+    } else {
+      root.setupStatus = "Continue in the terminal window."
+      setupProc.command = ["sh", "-c", 'exec "${TERMINAL:-foot}" -e sudo "$1"', "sh", script]
+    }
+    setupProc.running = true
   }
 
-  function setFanOverride(mode) {
-    if (!mode || actionProc.running) return
-    // The mode file belongs to the user's group; omen-fand reads it next poll.
-    actionProc.command = ["sh", "-c", "echo \"$1\" > /etc/omen-fan/mode", "sh", mode]
-    actionProc.running = true
-  }
-
-  // Writable thanks to the udev rule shipped with this plugin; no root code runs.
   function cycleZone(index) {
     if (actionProc.running) return
     if (!root.rgbWritable) { runSetup(); return }
@@ -158,6 +160,33 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.rgbWritable = (String(text).trim() === "yes")
+    }
+  }
+
+  Process {
+    id: agentProc
+    command: ["sh", "-c", "pgrep -f 'polkit.*[aA]gent' >/dev/null 2>&1 && echo yes || echo no"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.polkitAgent = (String(text).trim() === "yes")
+    }
+  }
+
+  // install.sh prints one "==> step" line per stage, so the last line read is
+  // a usable progress report for a build that takes about half a minute.
+  Process {
+    id: setupProc
+    stdout: SplitParser { onRead: function(line) { if (line.trim()) root.setupStatus = line.trim() } }
+    stderr: SplitParser { onRead: function(line) { if (line.trim()) root.setupStatus = line.trim() } }
+    onExited: function(code) {
+      root.setupRunning = false
+      if (code === 0)
+        root.setupStatus = root.polkitAgent ? "Setup finished." : "Terminal closed \u2014 rechecking\u2026"
+      else if (code === 126 || code === 127)
+        root.setupStatus = "Could not start the setup (no polkit agent?)."
+      else
+        root.setupStatus = "Setup failed (exit " + code + ")."
+      root.refresh()
     }
   }
 
@@ -337,23 +366,32 @@ Panel {
           }
         }
 
+        // While the setup runs there is nothing else to look at, so the live
+        // step from install.sh stands in for a progress bar.
         Text {
-          visible: root.rgbAvailable && !root.rgbWritable
+          visible: root.rgbAvailable && (!root.rgbWritable || root.setupRunning
+                                         || root.setupStatus !== "")
           width: parent.width
           wrapMode: Text.WordWrap
           textFormat: Text.PlainText
-          text: "Colours need a one-time setup (kernel driver + udev rule). " +
-                "Brightness already works."
+          text: root.setupStatus !== ""
+                ? root.setupStatus
+                : "Colours need a one-time setup (kernel driver + udev rule). "
+                  + "Brightness already works."
           color: root.bar.foreground
-          opacity: 0.6
+          opacity: root.setupRunning ? 0.9 : 0.6
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
         }
 
         Button {
           visible: root.rgbAvailable && !root.rgbWritable
+          enabled: !root.setupRunning
+          opacity: root.setupRunning ? 0.5 : 1.0
           width: parent.width
-          text: "Enable colour control\u2026"
+          text: root.setupRunning
+                ? "Setting up\u2026 (builds the driver, ~30 s)"
+                : "Enable colour control\u2026"
           fontSize: Style.font.bodySmall
           foreground: root.bar.foreground
           fontFamily: root.bar.fontFamily

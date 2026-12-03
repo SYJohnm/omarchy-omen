@@ -27,7 +27,7 @@ echo "==> generating patched driver"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 python3 "$here/driver/graft.py" "$tmp/hp-wmi.c"
 
-echo "==> installing DKMS module $pkg/$ver"
+echo "==> building DKMS module $pkg/$ver (this is the slow step, ~30 s)"
 sudo install -d -m0755 "$base"
 sudo install -m0644 "$tmp/hp-wmi.c" "$here/driver/Makefile" "$here/driver/dkms.conf" "$base/"
 sudo dkms remove "$pkg/$ver" --all >/dev/null 2>&1 || true
