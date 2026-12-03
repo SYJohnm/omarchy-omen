@@ -19,6 +19,9 @@ Panel {
   property string governor: ""
   property bool rgbWritable: false
   property bool polkitAgent: false
+  // Hover is a zone-level idea, not a key-level one: a zone is one light, and
+  // pointing at any of its keys must light the whole band.
+  property int hoverZone: -1
   property bool setupRunning: false
   property string setupStatus: ""
 
@@ -62,14 +65,21 @@ Panel {
   // but the output is no longer ours to show.
   function runSetup() {
     if (root.setupRunning) return
-    var script = root.pluginDir + "/install.sh"
+    // The privileged half only. install.sh refuses to run as root, because it
+    // also copies the plugin into $HOME; calling that one under sudo would
+    // exit immediately and close the terminal before anything was read.
+    var script = root.pluginDir + "/setup-root.sh"
     root.setupRunning = true
     if (root.polkitAgent) {
       root.setupStatus = "Authorising\u2026"
       setupProc.command = ["pkexec", script]
     } else {
       root.setupStatus = "Continue in the terminal window."
-      setupProc.command = ["sh", "-c", 'exec "${TERMINAL:-foot}" -e sudo "$1"', "sh", script]
+      // Hold the window open, or a failure vanishes before it can be read.
+      var inner = 'sudo "' + script + '" || echo "*** setup failed ***"; ' +
+                  'echo; read -r -p "Press enter to close..." _'
+      setupProc.command = ["sh", "-c", 'exec "${TERMINAL:-foot}" -e sh -c "$1"',
+                           "sh", inner]
     }
     setupProc.running = true
   }
@@ -112,7 +122,7 @@ Panel {
   }
 
   onOpenedChanged: {
-    if (opened) { refresh(); cursor = 0; cursorActive = false }
+    if (opened) { refresh(); cursor = 0; cursorActive = false; hoverZone = -1 }
   }
   onAnyAvailableChanged: if (!anyAvailable) close()
 
@@ -342,6 +352,7 @@ Panel {
                   readonly property int zone: Model.keyZone(modelData)
                   readonly property bool picked:
                     root.cursorActive && root.cursor === root.zoneBase + zone
+                  readonly property bool lit: root.hoverZone === zone || picked
 
                   width: keyRow.unitWidth * Model.keyWidth(modelData)
                   height: Style.space(14)
@@ -352,18 +363,24 @@ Panel {
                       (cell.index === 0 || Model.keyJoined(cell.modelData)) ? 0 : keyRow.gap
                     radius: Style.space(2)
                     color: Model.swatchColor(root.zones[cell.zone])
-                    border.width: cell.picked ? 2 : 1
+                    // Outline only the active band, so an idle keyboard reads
+                    // as four colour fields rather than a grid of buttons.
+                    border.width: cell.lit ? 1 : 0
                     border.color: root.bar.foreground
-                    opacity: keyArea.containsMouse ? 0.75 : (cell.picked ? 1.0 : 0.92)
+                    opacity: cell.lit ? 1.0 : 0.8
+                    Behavior on opacity { NumberAnimation { duration: 90 } }
 
                     MouseArea {
-                      id: keyArea
                       anchors.fill: parent
                       hoverEnabled: true
                       onEntered: {
                         root.cursorActive = true
                         root.cursor = root.zoneBase + cell.zone
+                        root.hoverZone = cell.zone
                       }
+                      // Moving to another key of the same band re-enters before
+                      // this clears, so the band does not flicker.
+                      onExited: if (root.hoverZone === cell.zone) root.hoverZone = -1
                       onClicked: root.cycleZone(cell.zone)
                     }
                   }

@@ -58,6 +58,10 @@ bundled installer once:
 It grafts the patch onto your existing `hp-wmi-patched` 1.5.2 DKMS source,
 installs it as 1.5.3, and drops the udev rule. It is idempotent.
 
+The privileged half lives in `setup-root.sh`, which is what the widget's
+**Enable colour control** button runs — `install.sh` itself refuses to run as
+root, because it also copies files into `$HOME`.
+
 Without the driver the widget still shows the fan and CPU sections; the
 keyboard section hides itself.
 
