@@ -116,7 +116,13 @@ function swatchColor(hex) {
 
 // Physical keyboard map of an OMEN 15-ga0 (AZERTY, with numpad), read off a
 // photo of the keyboard with one colour per zone. One entry per key:
-// [legend, width in key units, zone].
+// [legend, width in key units, zone], plus an optional 4th field `true`
+// meaning "draw with no gap before this key".
+//
+// A zone boundary can fall in the middle of a key: the spacebar is lit green
+// on its left half and blue on its right. Such a key is split into two
+// entries, the second joined to the first, so it draws as one bar in two
+// colours instead of pretending the boundary sits between two keys.
 //
 // The legend is never drawn -- the picture has no lettering -- it is only here
 // so this table can be read and corrected by hand. To move a key to another
@@ -148,7 +154,7 @@ var KEY_ROWS = [
    ["N",1,2],[",",1,2],[";",1,2],[":",1,2],["!",1,2],
    ["rshift",1.5,3],["up",1,3],["num1",1,3],["num2",1,3],["num3",1,3]],
 
-  [["ctrl",1.25,1],["fn",1,1],["win",1,1],["alt",1.25,1],["omen",1,1],["space",5,1],
+  [["ctrl",1.25,1],["fn",1,1],["win",1,1],["alt",1.25,1],["omen",1,1],["space",2.5,1],["space",2.5,2,true],
    ["ralt",1,2],["menu",1,2],["rctrl",1,2],
    ["left",1,3],["down",1,3],["right",1,3],["num0",1.5,3],["num.",1,3]]
 ]
@@ -161,6 +167,7 @@ function rowUnits(row) {
 
 function keyWidth(key) { return key[1] }
 function keyZone(key) { return key[2] }
+function keyJoined(key) { return key[3] === true }
 
 // ---------------------------------------------------------------- CPU governor
 
@@ -200,7 +207,7 @@ if (typeof module !== "undefined") {
     ZONE_COUNT: ZONE_COUNT, PALETTE: PALETTE, BRIGHTNESS_STEPS: BRIGHTNESS_STEPS,
     normalizeHex: normalizeHex, nextColor: nextColor, colorName: colorName,
     parseZones: parseZones, parseBrightness: parseBrightness, swatchColor: swatchColor,
-    KEY_ROWS: KEY_ROWS, rowUnits: rowUnits, keyWidth: keyWidth, keyZone: keyZone,
+    KEY_ROWS: KEY_ROWS, rowUnits: rowUnits, keyWidth: keyWidth, keyZone: keyZone, keyJoined: keyJoined,
     GOVERNORS: GOVERNORS, parseGovernor: parseGovernor, governorLabel: governorLabel,
     barIcon: barIcon, barTooltip: barTooltip
   }
@@ -254,8 +261,21 @@ if (typeof module !== "undefined") {
         assert.ok(Number.isInteger(z) && z >= 0 && z < ZONE_COUNT,
                   "row " + r + " key " + i + " (" + key[0] + ") has zone 0..3")
         seenZones[z] = true
+        assert.ok(key[3] === undefined || key[3] === true,
+                  "row " + r + " key " + i + " (" + key[0] + ") 4th field is true or absent")
       })
     })
+    KEY_ROWS.forEach(function(row, r) {
+      assert.ok(!keyJoined(row[0]), "row " + r + " cannot start with a joined key")
+    })
+    // The split spacebar must still add up to one spacebar.
+    var space = KEY_ROWS[5].filter(function(k) { return k[0] === "space" })
+    assert.strictEqual(space.length, 2, "spacebar is split in two")
+    assert.strictEqual(keyWidth(space[0]) + keyWidth(space[1]), 5, "halves sum to 5u")
+    assert.strictEqual(keyZone(space[0]), 1, "left half is the left zone")
+    assert.strictEqual(keyZone(space[1]), 2, "right half is the centre zone")
+    assert.ok(keyJoined(space[1]), "right half draws with no gap")
+
     for (var z = 0; z < ZONE_COUNT; z++)
       assert.ok(seenZones[z], "zone " + z + " appears somewhere on the keyboard")
     console.log("Model.js selfcheck ok")

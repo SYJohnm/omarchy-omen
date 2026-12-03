@@ -326,16 +326,17 @@ Panel {
               id: keyRow
               required property var modelData
               width: keyboard.width
-              spacing: Style.space(3)
-              // Each row is scaled to the full width on its own, so the rows
-              // need not sum to the same number of key units.
-              readonly property real unitWidth:
-                (width - spacing * (modelData.length - 1)) / Model.rowUnits(modelData)
+              spacing: 0
+              // The gap lives inside each key's own cell rather than between
+              // cells, so a key can be drawn flush against the previous one.
+              readonly property real gap: Style.space(3)
+              readonly property real unitWidth: width / Model.rowUnits(modelData)
 
               Repeater {
                 model: keyRow.modelData
 
-                Rectangle {
+                Item {
+                  id: cell
                   required property var modelData
                   required property int index
                   readonly property int zone: Model.keyZone(modelData)
@@ -344,21 +345,27 @@ Panel {
 
                   width: keyRow.unitWidth * Model.keyWidth(modelData)
                   height: Style.space(14)
-                  radius: Style.space(2)
-                  color: Model.swatchColor(root.zones[zone])
-                  border.width: picked ? 2 : 1
-                  border.color: root.bar.foreground
-                  opacity: keyArea.containsMouse ? 0.75 : (picked ? 1.0 : 0.92)
 
-                  MouseArea {
-                    id: keyArea
+                  Rectangle {
                     anchors.fill: parent
-                    hoverEnabled: true
-                    onEntered: {
-                      root.cursorActive = true
-                      root.cursor = root.zoneBase + parent.zone
+                    anchors.leftMargin:
+                      (cell.index === 0 || Model.keyJoined(cell.modelData)) ? 0 : keyRow.gap
+                    radius: Style.space(2)
+                    color: Model.swatchColor(root.zones[cell.zone])
+                    border.width: cell.picked ? 2 : 1
+                    border.color: root.bar.foreground
+                    opacity: keyArea.containsMouse ? 0.75 : (cell.picked ? 1.0 : 0.92)
+
+                    MouseArea {
+                      id: keyArea
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      onEntered: {
+                        root.cursorActive = true
+                        root.cursor = root.zoneBase + cell.zone
+                      }
+                      onClicked: root.cycleZone(cell.zone)
                     }
-                    onClicked: root.cycleZone(parent.zone)
                   }
                 }
               }
@@ -366,8 +373,6 @@ Panel {
           }
         }
 
-        // While the setup runs there is nothing else to look at, so the live
-        // step from install.sh stands in for a progress bar.
         Text {
           visible: root.rgbAvailable && (!root.rgbWritable || root.setupRunning
                                          || root.setupStatus !== "")
