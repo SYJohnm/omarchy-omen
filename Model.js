@@ -27,14 +27,24 @@ function parseFanStatus(raw) {
   }
 }
 
-function fanOverrideIcon(name) { return name === "max" ? "󰘐" : "󰒓" }
+// Nerd Font (JetBrainsMono) codepoints, written as numbers rather than pasted
+// glyphs: a pasted one here was U+DC474, which the font does not map, so the
+// bar drew an empty box in fan MAX mode and nothing said so.
+var ICONS = { keyboard: 0xF030C, fan: 0xF0210,
+              fanAuto: 0xF171D, fanMax: 0xF1474 }
+
+function fanOverrideIcon(name) {
+  return String.fromCodePoint(name === "max" ? ICONS.fanMax : ICONS.fanAuto)
+}
 function fanOverrideLabel(name) {
   if (name === "max") return "Max"
-  if (name === "curve") return "Curve"
+  if (name === "curve") return "Auto"
   return String(name || "")
 }
 function fanStateLabel(status) {
   var fan = (status || {}).fan || {}
+  if (fan.state === "CURVE") return "Auto"
+  if (fan.state === "MAX") return "Max"
   return fan.state ? String(fan.state) : "—"
 }
 function fanRpmLabel(status, fmt) {
@@ -195,11 +205,6 @@ function governorLabel(name) {
 
 // ---------------------------------------------------------------- bar
 
-// Nerd Font (JetBrainsMono) codepoints, written as numbers rather than pasted
-// glyphs: a pasted one here was U+DC474, which the font does not map, so the
-// bar drew an empty box in fan MAX mode and nothing said so.
-var ICONS = { keyboard: 0xF030C, fan: 0xF0210 }
-
 function barIcon(status) {
   var fan = (status || {}).fan || {}
   return String.fromCodePoint(String(fan.state) === "MAX" ? ICONS.fan : ICONS.keyboard)
@@ -307,6 +312,15 @@ if (typeof module !== "undefined") {
     assert.strictEqual(barIcon({ fan: { state: "MAX" } }), String.fromCodePoint(ICONS.fan))
     assert.strictEqual(barIcon(null), String.fromCodePoint(ICONS.keyboard))
     assert.strictEqual(barIcon({}), String.fromCodePoint(ICONS.keyboard))
+    assert.strictEqual(fanOverrideIcon("max"), String.fromCodePoint(ICONS.fanMax))
+    assert.strictEqual(fanOverrideIcon("curve"), String.fromCodePoint(ICONS.fanAuto))
+    // "curve" is omen-fan's own name for the mode; the UI calls it Auto, and
+    // the button and the status line must not disagree about that.
+    assert.strictEqual(fanOverrideLabel("curve"), "Auto")
+    assert.strictEqual(fanStateLabel({ fan: { state: "CURVE" } }), "Auto")
+    assert.strictEqual(fanOverrideLabel("max"), "Max")
+    assert.strictEqual(fanStateLabel({ fan: { state: "MAX" } }), "Max")
+    assert.strictEqual(fanStateLabel(null), "—")
 
     for (var z = 0; z < ZONE_COUNT; z++)
       assert.ok(seenZones[z], "zone " + z + " appears somewhere on the keyboard")

@@ -104,6 +104,20 @@ working and colours become a `sudo` job.
   Other OMEN boards may well need `0x03` instead — this patch does not probe
   which one works.
 
+## Checks
+
+    ./check.sh
+
+Parses `Panel.qml`, runs the `Model.js` self-check, and resolves every
+`root.*` and `Model.*` name the panel uses against this file, the base `Panel`
+type and `Model.js`'s exports. `qmlformat` alone accepts a call to a function
+that no longer exists, which is how the fan buttons silently did nothing for
+five commits.
+
+Icon codepoints are written as numbers and asserted to fall inside the Nerd
+Font's Material Design range, because a pasted glyph that the font does not
+map just draws an empty box.
+
 ## Credits
 
 Protocol recovered by disassembling HP's `OMENLighting.sys`. The USB HID
