@@ -92,6 +92,21 @@ If you would rather not have that, delete
 `/etc/udev/rules.d/99-omen-rgb.rules`; brightness and the fan section keep
 working and colours become a `sudo` job.
 
+## After a kernel upgrade
+
+Re-run `sudo ./setup-root.sh`. The module has to be rebuilt, and two things go
+wrong on their own:
+
+- Once the distro ships prebuilt kernel modules, nothing depends on `dkms`
+  any more, so an orphan sweep removes it and no rebuild happens at all.
+- Every registered version builds for the new kernel, and whichever is
+  installed last is the one left in `/lib/modules`. After one upgrade that was
+  the unpatched 1.5.1, so `rgb_zones` and the LED device just vanished while
+  everything reported success.
+
+`setup-root.sh` now reinstalls `dkms` as an explicit package, unregisters older
+versions of its own module, and refuses to exit 0 if `rgb_zones` is absent.
+
 ## Known limits
 
 - The driver caches the four colours, because `0x0B` has no readback and the
