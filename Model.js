@@ -195,9 +195,14 @@ function governorLabel(name) {
 
 // ---------------------------------------------------------------- bar
 
+// Nerd Font (JetBrainsMono) codepoints, written as numbers rather than pasted
+// glyphs: a pasted one here was U+DC474, which the font does not map, so the
+// bar drew an empty box in fan MAX mode and nothing said so.
+var ICONS = { keyboard: 0xF030C, fan: 0xF0210 }
+
 function barIcon(status) {
   var fan = (status || {}).fan || {}
-  return String(fan.state) === "MAX" ? "󜑴" : "󰒐"
+  return String.fromCodePoint(String(fan.state) === "MAX" ? ICONS.fan : ICONS.keyboard)
 }
 
 function barTooltip(status, brightness, fmt) {
@@ -218,7 +223,7 @@ if (typeof module !== "undefined") {
     parseZones: parseZones, parseBrightness: parseBrightness, swatchColor: swatchColor,
     KEY_ROWS: KEY_ROWS, rowUnits: rowUnits, keyWidth: keyWidth, keyZone: keyZone, keyJoined: keyJoined,
     GOVERNORS: GOVERNORS, parseGovernor: parseGovernor, governorLabel: governorLabel,
-    barIcon: barIcon, barTooltip: barTooltip
+    ICONS: ICONS, barIcon: barIcon, barTooltip: barTooltip
   }
 
   if (require.main === module) {
@@ -292,6 +297,16 @@ if (typeof module !== "undefined") {
     assert.strictEqual(keyZone(space[0]), 1, "left half is the left zone")
     assert.strictEqual(keyZone(space[1]), 2, "right half is the centre zone")
     assert.ok(keyJoined(space[1]), "right half draws with no gap")
+
+    // Every icon must land in the Nerd Font's Material Design range. The old
+    // MAX icon sat outside it and drew a box, which no test would have caught.
+    Object.keys(ICONS).forEach(function (k) {
+      assert.ok(ICONS[k] >= 0xF0001 && ICONS[k] <= 0xF1AF0,
+                k + " icon U+" + ICONS[k].toString(16).toUpperCase() + " is in the MDI range")
+    })
+    assert.strictEqual(barIcon({ fan: { state: "MAX" } }), String.fromCodePoint(ICONS.fan))
+    assert.strictEqual(barIcon(null), String.fromCodePoint(ICONS.keyboard))
+    assert.strictEqual(barIcon({}), String.fromCodePoint(ICONS.keyboard))
 
     for (var z = 0; z < ZONE_COUNT; z++)
       assert.ok(seenZones[z], "zone " + z + " appears somewhere on the keyboard")
