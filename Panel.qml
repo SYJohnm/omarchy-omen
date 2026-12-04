@@ -88,6 +88,13 @@ Panel {
     setupProc.running = true
   }
 
+  function setFanOverride(mode) {
+    if (!mode || actionProc.running) return
+    // The mode file belongs to the user's group; omen-fand reads it next poll.
+    actionProc.command = ["sh", "-c", "echo \"$1\" > /etc/omen-fan/mode", "sh", mode]
+    actionProc.running = true
+  }
+
   function selectZone(index) { root.selectedZone = index }
 
   // Writable thanks to the udev rule shipped with this plugin; no root code runs.
